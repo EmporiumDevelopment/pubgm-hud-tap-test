@@ -77,6 +77,9 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 <button id="go" class="pri" type="button">Start drill</button>
 <button id="free" type="button">Free tap</button>
 </div>
+<h3 style="font-size:22px;margin-top:22px">3D match</h3>
+<p class="mut">Play a small Training-Ground-style shooter with your HUD as the controls: joystick, gyro aim, bots that fight back, loot, doors, climbing and revives. Every touch is logged into the same results.</p>
+<div class="row"><a class="pri" href="play.html" style="min-height:44px;padding:0 16px;border-radius:8px;background:var(--ac);color:#17150a;font-weight:600;display:inline-flex;align-items:center;text-decoration:none">Play 3D match</a></div>
 <h3 style="font-size:22px;margin-top:22px">Match scenarios</h3>
 <p class="mut">Plays like a real game: looting, moving, close fights with peeks and sprays, long-range fights, heals and revives. Some moves need both thumbs at once. Buttons marked HOLD have to stay pressed until they turn green, and letting go early counts against you.</p>
 <div class="row"><select id="scn" aria-label="Scenario"><option value="quick">Quick fight (under a minute)</option><option value="full">Full match (about 3 min)</option></select><button id="play" class="pri" type="button">Play scenario</button></div>
@@ -271,7 +274,7 @@ const med=a=>{if(!a.length)return 0;const b=[...a].sort((x,y)=>x-y),m=b.length>>
 const sd=a=>{const m=avg(a);return Math.sqrt(avg(a.map(v=>(v-m)**2)))};
 function stats(s){const Wp=devW,Hp=devW/s.aspect,by={};
  for(const z of s.zones)by[z.id]={z,n:0,hit:0,none:0,ox:[],oy:[],rt:[]};
- if(s.mode!=='free'){for(const t of s.trials){const b=by[t.id];if(!b)continue;b.n++;if(t.hit)b.hit++;if(t.none)b.none++;else{b.ox.push(t.ox);b.oy.push(t.oy);b.rt.push(t.rt)}}}
+ if(s.mode!=='free'&&s.mode!=='play'){for(const t of s.trials){const b=by[t.id];if(!b)continue;b.n++;if(t.hit)b.hit++;if(t.none)b.none++;else{b.ox.push(t.ox);b.oy.push(t.oy);b.rt.push(t.rt)}}}
  else{for(const t of s.taps){let best=null,bd=2;for(const z of s.zones){const d=Math.hypot((t.x-(z.x+z.w/2))/(z.w/2),(t.y-(z.y+z.h/2))/(z.h/2));if(d<bd){bd=d;best=z}}
   if(!best)continue;const b=by[best.id];b.n++;if(inside(t,best))b.hit++;b.ox.push(t.x-(best.x+best.w/2));b.oy.push(t.y-(best.y+best.h/2))}}
  if(s.scn&&s.scn.short)for(const k in s.scn.short)if(by[k])by[k].short=s.scn.short[k];
@@ -298,25 +301,25 @@ const ro=new ResizeObserver(()=>{if(cur&&curStats)heat(cur,curStats)});ro.observ
 function renderResults(id){const list=[...st.sessions].reverse();
  if(!list.length){$('#rbody').hidden=true;$('#rempty').hidden=false;$('#rt').textContent='Your results';cur=null;return}
  $('#rbody').hidden=false;$('#rempty').hidden=true;
- $('#ses').innerHTML=list.map(s=>`<option value="${s.id}">${s.mode==='drill'?'Drill':s.mode==='scenario'?(s.scn&&s.scn.kind==='quick'?'Quick fight':'Full match'):'Free tap'} · ${esc(new Date(s.when).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))} · ${s.taps.length} taps</option>`).join('');
+ $('#ses').innerHTML=list.map(s=>`<option value="${s.id}">${s.mode==='drill'?'Drill':s.mode==='scenario'?(s.scn&&s.scn.kind==='quick'?'Quick fight':'Full match'):s.mode==='play'?'3D match':'Free tap'} · ${esc(new Date(s.when).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))} · ${s.taps.length} taps</option>`).join('');
  const s=list.find(x=>x.id==id)||list[0];$('#ses').value=s.id;cur=s;
  const rh=$('#rh');paintStage(rh,s.aspect);drawZones(rh,s.zones);
  const S=stats(s);curStats=S;const scored=S.rows.filter(r=>r.n>=3);
  const tot=S.rows.reduce((a,r)=>a+r.n,0),hits=S.rows.reduce((a,r)=>a+r.hit,0),none=S.rows.reduce((a,r)=>a+r.none,0);
  const worst=scored[0];
  $('#rt').textContent=tot?`${Math.round(hits/tot*100)}% on target${worst&&worst.rate<.9?` · weakest: ${worst.z.name}`:''}`:'Your results';
- const figs=s.mode==='scenario'?[[Math.round(hits/(tot||1)*100)+'%','hit rate'],[Math.round(S.rtAll)+' ms','avg reaction'],[(s.scn?s.scn.ok:0)+'/'+(s.scn?s.scn.total:0),'moves completed'],[S.rows.reduce((a,r)=>a+(r.short||0),0),'holds let go early']]:s.mode==='drill'?[[Math.round(hits/(tot||1)*100)+'%','hit rate'],[Math.round(S.rtAll)+' ms','avg reaction'],[tot-hits-none,'missed taps'],[none,'no-taps']]:[[s.taps.length,'taps'],[Math.round(hits/(tot||1)*100)+'%','landed on a button'],[tot-hits,'near-misses'],[s.taps.length-tot,'stray taps']];
+ const figs=s.mode==='play'?[[Math.round(hits/(tot||1)*100)+'%','presses on target'],[tot-hits,'near-misses'],[(s.play?s.play.kills:0)+' / '+(s.play?s.play.deaths:0),'kills / deaths'],[s.play?Math.floor(s.play.secs/60)+':'+String(s.play.secs%60).padStart(2,'0'):'–','played']]:s.mode==='scenario'?[[Math.round(hits/(tot||1)*100)+'%','hit rate'],[Math.round(S.rtAll)+' ms','avg reaction'],[(s.scn?s.scn.ok:0)+'/'+(s.scn?s.scn.total:0),'moves completed'],[S.rows.reduce((a,r)=>a+(r.short||0),0),'holds let go early']]:s.mode==='drill'?[[Math.round(hits/(tot||1)*100)+'%','hit rate'],[Math.round(S.rtAll)+' ms','avg reaction'],[tot-hits-none,'missed taps'],[none,'no-taps']]:[[s.taps.length,'taps'],[Math.round(hits/(tot||1)*100)+'%','landed on a button'],[tot-hits,'near-misses'],[s.taps.length-tot,'stray taps']];
  $('#figs').innerHTML=figs.map(f=>`<div><b>${f[0]}</b><span>${f[1]}</span></div>`).join('');
  $('#cards').innerHTML=S.rows.map(r=>{const pc=Math.round(r.rate*100),col=r.rate>=.9?'var(--ok)':r.rate>=.7?'var(--ac)':'var(--bad)';
-  return `<div class="card"><h3><span>${esc(r.z.name)}</span><span style="color:${col}">${r.n?pc+'%':'–'}</span></h3><div class="bar"><i style="width:${pc}%;background:${col}"></i></div><div class="meta">${r.n} ${s.mode!=='free'?'attempts':'taps nearby'}${r.rt.length?` · ${Math.round(r.rtm)} ms avg`:''} · button ${Math.round(r.zw)}×${Math.round(r.zh)}pt</div><ul>${r.tips.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`}).join('');
+  return `<div class="card"><h3><span>${esc(r.z.name)}</span><span style="color:${col}">${r.n?pc+'%':'–'}</span></h3><div class="bar"><i style="width:${pc}%;background:${col}"></i></div><div class="meta">${r.n} ${s.mode!=='free'&&s.mode!=='play'?'attempts':'taps nearby'}${r.rt.length?` · ${Math.round(r.rtm)} ms avg`:''} · button ${Math.round(r.zw)}×${Math.round(r.zh)}pt</div><ul>${r.tips.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`}).join('');
  heat(s,S)}
 $('#ses').addEventListener('change',e=>renderResults(e.target.value));
 function flash(b,t,o){b.textContent=t;setTimeout(()=>b.textContent=o,1600)}
 $('#exp').addEventListener('click',()=>{if(!cur)return;const b=$('#exp');const code='HUDTAP1:'+btoa(unescape(encodeURIComponent(JSON.stringify(cur))));navigator.clipboard.writeText(code).then(()=>flash(b,'Copied: paste it on the other device','Copy for another device'),()=>flash(b,"Couldn't copy",'Copy for another device'))});
 $('#impb').addEventListener('click',()=>{const m=$('#impmsg'),v=$('#imp').value.trim();m.hidden=false;
  try{if(!v.startsWith('HUDTAP1:'))throw 0;const d=JSON.parse(decodeURIComponent(escape(atob(v.slice(8)))));const num=x=>typeof x==='number'&&isFinite(x);
-  if(!Array.isArray(d.taps)||!Array.isArray(d.trials)||!Array.isArray(d.zones)||!num(d.aspect)||!['drill','free','scenario'].includes(d.mode))throw 0;
-  const ses={id:num(d.id)?d.id:Date.now(),mode:d.mode,scn:d.scn&&typeof d.scn==='object'?{kind:d.scn.kind==='quick'?'quick':'full',ok:+d.scn.ok||0,total:+d.scn.total||0,short:Object.fromEntries(Object.entries(d.scn.short||{}).map(([k,v])=>[String(k),+v||0]))}:undefined,when:num(d.when)?d.when:Date.now(),aspect:d.aspect,
+  if(!Array.isArray(d.taps)||!Array.isArray(d.trials)||!Array.isArray(d.zones)||!num(d.aspect)||!['drill','free','scenario','play'].includes(d.mode))throw 0;
+  const ses={id:num(d.id)?d.id:Date.now(),mode:d.mode,play:d.play&&typeof d.play==='object'?{kills:+d.play.kills||0,deaths:+d.play.deaths||0,secs:+d.play.secs||0}:undefined,scn:d.scn&&typeof d.scn==='object'?{kind:d.scn.kind==='quick'?'quick':'full',ok:+d.scn.ok||0,total:+d.scn.total||0,short:Object.fromEntries(Object.entries(d.scn.short||{}).map(([k,v])=>[String(k),+v||0]))}:undefined,when:num(d.when)?d.when:Date.now(),aspect:d.aspect,
    zones:d.zones.filter(z=>z&&num(z.x)&&num(z.y)&&num(z.w)&&num(z.h)).map(z=>({id:String(z.id),name:String(z.name||'Button'),x:z.x,y:z.y,w:z.w,h:z.h})),
    taps:d.taps.filter(t=>t&&num(t.x)&&num(t.y)).map(t=>({x:t.x,y:t.y,t:num(t.t)?t.t:0})),
    trials:d.trials.filter(t=>t&&t.id!=null).map(t=>({id:String(t.id),hit:!!t.hit,none:t.none?1:undefined,ox:num(t.ox)?t.ox:0,oy:num(t.oy)?t.oy:0,rt:num(t.rt)?t.rt:0}))};
@@ -327,7 +330,7 @@ $('#copy').addEventListener('click',()=>{if(!cur||!curStats)return;const txt=[`H
 
 const hot=window.claude&&window.claude.hot;
 if(hot)hot.snapshot(()=>({zones:st.zones,sessions:st.sessions,cfg:st.cfg}));
-function boot(d){load();if(d&&Array.isArray(d.zones))Object.assign(st,{zones:d.zones,sessions:d.sessions||st.sessions,cfg:d.cfg||st.cfg});if((!st.zones.length&&!st.img)||(st.pv!==PV&&st.zones.length&&st.zones.every(z=>/^p\d+$/.test(z.id)))){st.pv=PV;st.img=PRESET.img;st.aspect=PRESET.aspect;st.zones=PRESET.zones.map(z=>({...z}))}if(!st.cfg.per)st.cfg.per=8;$('#cnt').value=String(st.cfg.per);$('#hint').value=st.cfg.hint;renderSetup();renderResults()}
+function boot(d){load();if(d&&Array.isArray(d.zones))Object.assign(st,{zones:d.zones,sessions:d.sessions||st.sessions,cfg:d.cfg||st.cfg});if((!st.zones.length&&!st.img)||(st.pv!==PV&&st.zones.length&&st.zones.every(z=>/^p\d+$/.test(z.id)))){st.pv=PV;st.img=PRESET.img;st.aspect=PRESET.aspect;st.zones=PRESET.zones.map(z=>({...z}));save()}if(!st.cfg.per)st.cfg.per=8;$('#cnt').value=String(st.cfg.per);$('#hint').value=st.cfg.hint;renderSetup();renderResults()}
 if(hot&&hot.ready)hot.ready(boot);else boot((hot&&hot.data)||{});
 }
 </script>
