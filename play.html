@@ -265,7 +265,7 @@ function eyeH(){return P.stance==='prone'?.35:P.stance==='crouch'?1.1:1.58}
 function bodyH(){return P.stance==='prone'?.5:P.stance==='crouch'?1.2:1.75}
 function chestH(){return P.stance==='prone'?.3:P.stance==='crouch'?.85:1.25}
 function setStance(s){if(s==='stand'&&blocked(P.pos.x,P.pos.z,P.pos.y,1.75,.3))return;P.stance=s;P.lock=false}
-function jump(){if(P.stance!=='stand'){setStance('stand');return}if(P.ground&&!P.vault){P.vy=4.7;P.ground=false}}
+function jump(){if(P.stance!=='stand'){setStance('stand');toast('Stood up: tap Jump again to jump');return}if(P.ground&&!P.vault){P.vy=5.2;P.ground=false}}
 function climb(){if(P.vault||P.stance==='prone')return;const f=new V3(-Math.sin(P.yaw),0,-Math.cos(P.yaw));
  for(const dist of [.6,.9,1.2]){const x=P.pos.x+f.x*dist,z=P.pos.z+f.z*dist;let top=-1;
   for(const b of boxes){if(!solid(b))continue;if(x>b.min.x&&x<b.max.x&&z>b.min.z&&z<b.max.z&&b.min.y<=P.pos.y+.4&&b.max.y>top)top=b.max.y}
@@ -335,7 +335,7 @@ function frame(now){requestAnimationFrame(frame);let dt=Math.min(.05,(now-last)/
  if(P.vault){P.vault.t+=dt/.45;const t=Math.min(1,P.vault.t);P.pos.lerpVectors(P.vault.from,P.vault.to,t);P.pos.y+=Math.sin(t*Math.PI)*.4;if(t>=1){P.pos.copy(P.vault.to);P.vault=null;P.vy=0}}
  else if(!P.dead){if(ml>.05){const k=Math.min(1,ml);const fx_=-Math.sin(P.yaw),fz=-Math.cos(P.yaw),rx=Math.cos(P.yaw),rz=-Math.sin(P.yaw);
    const vx=(fx_*f+rx*s)/ml*k*spd*dt,vz=(fz*f+rz*s)/ml*k*spd*dt;moveC(P,vx,vz,bodyH())}
-  P.vy-=9.8*dt;P.pos.y+=P.vy*dt;const gh=groundAt(P.pos.x,P.pos.z,Math.max(P.pos.y,0),.35);if(P.pos.y<=gh){P.pos.y=gh;P.vy=0;P.ground=true}else P.ground=P.pos.y-gh<.05}
+  P.vy-=9.8*dt;P.pos.y+=P.vy*dt;const gh=groundAt(P.pos.x,P.pos.z,Math.max(P.pos.y,0),.35);if(P.pos.y<=gh){if(!P.ground&&P.vy<-2)P.land=.25;P.pos.y=gh;P.vy=0;P.ground=true}else P.ground=P.pos.y-gh<.05}
  if(P.revive>0&&(P.moving||!P.reviveMate||Math.hypot(P.reviveMate.x-P.pos.x,P.reviveMate.z-P.pos.z)>3.2)){P.revive=0;toast('Revive cancelled')}
  // timers
  const w=cw();
@@ -366,12 +366,13 @@ function frame(now){requestAnimationFrame(frame);let dt=Math.min(.05,(now-last)/
  if(!P.free){const k=1-Math.min(1,dt*9);P.flY*=k;P.flP*=k}
  const fp=!P.tpp||P.ads;const yaw=P.yaw+P.flY,pitch=Math.max(-1.45,Math.min(1.45,P.pitch+P.flP));
  cam.rotation.set(pitch,yaw,-P.lean*.2);
- const eye=new V3(P.pos.x,P.pos.y+eyeH(),P.pos.z);const rx=Math.cos(yaw),rz=-Math.sin(yaw);
- if(fp){cam.position.set(eye.x+rx*P.lean*.45,eye.y-Math.abs(P.lean)*.08,eye.z+rz*P.lean*.45)}
+ if(P.camY==null)P.camY=P.pos.y;P.camY+=(P.pos.y-P.camY)*Math.min(1,dt*(P.ground?14:3.5));
+ const eye=new V3(P.pos.x,(fp?P.pos.y:P.camY)+eyeH(),P.pos.z);const rx=Math.cos(yaw),rz=-Math.sin(yaw);
+ if(fp){if(P.land>0)P.land-=dt;cam.position.set(eye.x+rx*P.lean*.45,eye.y-Math.abs(P.lean)*.08-(P.land>0?Math.sin(P.land/.25*Math.PI)*.12:0),eye.z+rz*P.lean*.45)}
  else{const cp=Math.cos(pitch);const bk=new V3(Math.sin(yaw)*cp,-Math.sin(pitch),Math.cos(yaw)*cp);const off=new V3(rx*(.8+P.lean*.5),.35,rz*(.8+P.lean*.5)).add(bk.multiplyScalar(3.3));
   const ol=off.length();const od=off.clone().normalize();const h=worldHit(eye,od,ol);cam.position.copy(eye).add(od.multiplyScalar(Math.max(.3,h-.2)))}
  const tf=P.ads?w.fov[P.sight]:72;cam.fov+=(tf-cam.fov)*Math.min(1,dt*14);cam.updateProjectionMatrix();
- P.avatar.visible=!fp&&!P.dead;P.avatar.position.copy(P.pos);P.avatar.rotation.set(P.stance==='prone'?-Math.PI/2:0,P.yaw,P.lean*-.25,'YXZ');P.avatar.scale.y=P.stance==='crouch'?.7:1;if(P.stance==='prone')P.avatar.position.y+=.3;
+ P.avatar.visible=!fp&&!P.dead;P.avatar.position.copy(P.pos);P.avatar.rotation.set(P.stance==='prone'?-Math.PI/2:0,P.yaw,P.lean*-.25,'YXZ');P.avatar.scale.y=P.stance==='crouch'?.7:(!P.ground&&!P.vault)?.85:1;if(P.stance==='prone')P.avatar.position.y+=.3;
  const scoped=P.ads&&w.fov[P.sight]<30;P.gun.visible=fp&&!scoped;
  $('#scope').style.display=scoped&&cam.fov<35?'block':'none';$('#rd').style.display=P.ads&&!scoped?'block':'none';$('#xh').style.display=P.ads?'none':'block';
  ren.render(scene,cam);
