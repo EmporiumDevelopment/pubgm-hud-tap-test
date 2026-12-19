@@ -104,7 +104,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 <div class="row"><select id="ses" aria-label="Session"></select><button id="copy" type="button">Copy results</button><button id="exp" type="button">Copy for another device</button><button id="clrs" type="button">Delete all sessions</button></div>
 <div id="figs" class="figs"></div>
 <div id="rh" class="stage"><canvas id="hc"></canvas></div>
-<p class="mut">Red glow = where you tapped. Yellow lines point from each button's centre toward where your taps landed on average.</p>
+<p class="mut">Red glow = where you tapped. Yellow lines point from each button's centre to where your taps typically land (slips onto other buttons are left out).</p>
 <div id="cards" class="cards"></div>
 </div>
 </section>
@@ -217,19 +217,22 @@ $('#free').addEventListener('click',()=>startRun('free'));
 
 /* results */
 const avg=a=>a.length?a.reduce((p,c)=>p+c,0)/a.length:0;
+const med=a=>{if(!a.length)return 0;const b=[...a].sort((x,y)=>x-y),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2};
 const sd=a=>{const m=avg(a);return Math.sqrt(avg(a.map(v=>(v-m)**2)))};
 function stats(s){const Wp=devW,Hp=devW/s.aspect,by={};
  for(const z of s.zones)by[z.id]={z,n:0,hit:0,none:0,ox:[],oy:[],rt:[]};
  if(s.mode==='drill'){for(const t of s.trials){const b=by[t.id];if(!b)continue;b.n++;if(t.hit)b.hit++;if(t.none)b.none++;else{b.ox.push(t.ox);b.oy.push(t.oy);b.rt.push(t.rt)}}}
  else{for(const t of s.taps){let best=null,bd=2;for(const z of s.zones){const d=Math.hypot((t.x-(z.x+z.w/2))/(z.w/2),(t.y-(z.y+z.h/2))/(z.h/2));if(d<bd){bd=d;best=z}}
   if(!best)continue;const b=by[best.id];b.n++;if(inside(t,best))b.hit++;b.ox.push(t.x-(best.x+best.w/2));b.oy.push(t.y-(best.y+best.h/2))}}
- const rows=Object.values(by).map(b=>({...b,zw:b.z.w*Wp,zh:b.z.h*Hp,bx:avg(b.ox)*Wp,by:avg(b.oy)*Hp,sx:sd(b.ox)*Wp,sy:sd(b.oy)*Hp,rate:b.n?b.hit/b.n:0,rtm:avg(b.rt)}));
- const rtAll=avg(rows.flatMap(r=>r.rt));rows.forEach(r=>r.tips=tips(r,rtAll,s.mode));
+ const rows=Object.values(by).map(b=>{const zw=b.z.w*Wp,zh=b.z.h*Hp,keep=b.ox.map((x,i)=>Math.abs(x*Wp)<=1.5*zw&&Math.abs(b.oy[i]*Hp)<=1.5*zh);const kx=b.ox.filter((x,i)=>keep[i]),ky=b.oy.filter((y,i)=>keep[i]);
+  return{...b,zw,zh,wild:keep.filter(k=>!k).length,mx:med(kx),my:med(ky),bx:med(kx)*Wp,by:med(ky)*Hp,sx:sd(kx)*Wp,sy:sd(ky)*Hp,rate:b.n?b.hit/b.n:0,rtm:med(b.rt)}});
+ const rtAll=med(rows.flatMap(r=>r.rt));rows.forEach(r=>r.tips=tips(r,rtAll,s.mode));
  rows.sort((a,b)=>(a.n<3)-(b.n<3)||a.rate-b.rate);return{rows,rtAll}}
 function tips(r,rtAll,mode){if(r.n<3)return['Not enough taps on this one yet'];const t=[];
  const mx=Math.abs(r.bx)>.18*r.zw,my=Math.abs(r.by)>.18*r.zh;
  if(mx||my){const p=[];if(mx)p.push(`${Math.round(Math.abs(r.bx))}pt ${r.bx>0?'right':'left'}`);if(my)p.push(`${Math.round(Math.abs(r.by))}pt ${r.by>0?'down':'up'}`);t.push(`Move it about ${p.join(' and ')}: that's where your thumb actually lands`)}
  if(r.sx>.3*r.zw||r.sy>.3*r.zh)t.push('Make it bigger: your taps are scattered around it');
+ if(r.wild)t.push(`${r.wild} tap${r.wild>1?'s':''} landed nowhere near it, probably a slip onto another button`);
  if(r.none)t.push(`${r.none} no-tap${r.none>1?'s':''}: you froze or couldn't reach it. Try it closer to your thumb's resting spot`);
  if(mode==='drill'&&rtAll&&r.rtm>rtAll*1.25)t.push('Slow to reach: bring it closer to where your thumb rests');
  if(!t.length)t.push(r.rate>=.9?'Solid: leave it where it is':'A little bigger would help');return t}
@@ -237,7 +240,7 @@ function heat(s,st2){const rh=$('#rh'),cv=$('#hc'),w=rh.clientWidth,h=rh.clientH
  for(const t of s.taps){const x=t.x*w,y=t.y*h,gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba(255,70,30,.42)');gr.addColorStop(1,'rgba(255,70,30,0)');g.fillStyle=gr;g.fillRect(x-r,y-r,2*r,2*r)}
  g.fillStyle='#fff';for(const t of s.taps){g.beginPath();g.arc(t.x*w,t.y*h,1.6,0,7);g.fill()}
  g.strokeStyle='#f2a900';g.fillStyle='#f2a900';g.lineWidth=2.5;
- for(const rw of st2.rows){if(rw.n<3)continue;const z=rw.z,cx=(z.x+z.w/2)*w,cy=(z.y+z.h/2)*h,ex=cx+avg(rw.ox)*w,ey=cy+avg(rw.oy)*h;g.beginPath();g.arc(cx,cy,3,0,7);g.fill();g.beginPath();g.moveTo(cx,cy);g.lineTo(ex,ey);g.stroke();g.beginPath();g.arc(ex,ey,4.5,0,7);g.fill()}}
+ for(const rw of st2.rows){if(rw.n<3)continue;const z=rw.z,cx=(z.x+z.w/2)*w,cy=(z.y+z.h/2)*h,ex=cx+rw.mx*w,ey=cy+rw.my*h;g.beginPath();g.arc(cx,cy,3,0,7);g.fill();g.beginPath();g.moveTo(cx,cy);g.lineTo(ex,ey);g.stroke();g.beginPath();g.arc(ex,ey,4.5,0,7);g.fill()}}
 let curStats=null;
 const ro=new ResizeObserver(()=>{if(cur&&curStats)heat(cur,curStats)});ro.observe($('#rh'));
 function renderResults(id){const list=[...st.sessions].reverse();
