@@ -87,6 +87,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none
 <label class="ck"><input id="go_" type="checkbox"> Gyro on</label>
 <label class="ck"><input id="ix" type="checkbox"> Invert gyro left/right</label>
 <label class="ck"><input id="iy" type="checkbox"> Invert gyro up/down</label>
+<label class="ck"><input id="ax" type="checkbox"> Swap gyro axes (if tilting turns you sideways)</label>
 </div>
 <p>If the gyro turns the wrong way, tick the invert boxes. Your settings are saved.</p>
 <div class="row"><button id="go" type="button">Start match</button><a class="b" href="index.html#res">Back to tap test</a></div>
@@ -99,13 +100,13 @@ const $=s=>document.querySelector(s);
 const K='hudtap.v1',KP='hudtap.play';
 const st={zones:[],sessions:[],img:null,aspect:2.1727};
 try{const d=JSON.parse(localStorage.getItem(K)||'null');if(d)Object.assign(st,d)}catch(e){}
-const cfg={gyro:2,drag:1,invX:false,invY:false,gyroOn:true};
+const cfg={gyro:2,drag:1,invX:false,invY:false,gyroOn:true,altAxes:false};
 try{Object.assign(cfg,JSON.parse(localStorage.getItem(KP)||'{}'))}catch(e){}
 const saveCfg=()=>{try{localStorage.setItem(KP,JSON.stringify(cfg))}catch(e){}};
 const bindR=(id,key,lab)=>{const el=$(id);el.value=cfg[key];$(lab).textContent=(+cfg[key]).toFixed(1)+'×';el.addEventListener('input',()=>{cfg[key]=+el.value;$(lab).textContent=cfg[key].toFixed(1)+'×';saveCfg()})};
 bindR('#gs','gyro','#gsv');bindR('#ds','drag','#dsv');
 const bindC=(id,key)=>{const el=$(id);el.checked=!!cfg[key];el.addEventListener('change',()=>{cfg[key]=el.checked;saveCfg()})};
-bindC('#go_','gyroOn');bindC('#ix','invX');bindC('#iy','invY');
+bindC('#go_','gyroOn');bindC('#ix','invX');bindC('#iy','invY');bindC('#ax','altAxes');
 $('#nozones').hidden=st.zones.length>0;
 const isFull=()=>Math.max(innerWidth,innerHeight)>=Math.max(screen.width,screen.height)-2&&Math.min(innerWidth,innerHeight)>=Math.min(screen.width,screen.height)-2;
 $('#nofs').hidden=isFull();
@@ -178,7 +179,10 @@ function onMotion(e){if(!running)return;const rr=e.rotationRate;if(!rr)return;co
   const k=gup.ok?.08:1;gup.x+=(ux-gup.x)*k;gup.y+=(uy-gup.y)*k;gup.z+=(uz-gup.z)*k;const n=Math.hypot(gup.x,gup.y,gup.z)||1;gup.x/=n;gup.y/=n;gup.z/=n;gup.ok=true}
  else{gup.x=sg;gup.y=0;gup.z=0}
  if(dt<=0||dt>.1)return;
- const wx=rr.beta||0,wy=rr.gamma||0,wz=rr.alpha||0;
+ // iPhone Safari reports the three rotation axes in a different order from the web standard
+ const ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ const alt=ios!==!!cfg.altAxes;
+ const wx=alt?(rr.alpha||0):(rr.beta||0),wy=alt?(rr.beta||0):(rr.gamma||0),wz=alt?(rr.gamma||0):(rr.alpha||0);
  const yawRate=wx*gup.x+wy*gup.y+wz*gup.z;   // turning your body left/right
  const pitchRate=-wy*sg;                       // tilting the phone up/down
  const k=Math.PI/180*cfg.gyro*dt*(cam?Math.pow(cam.fov/72,.8):1);
